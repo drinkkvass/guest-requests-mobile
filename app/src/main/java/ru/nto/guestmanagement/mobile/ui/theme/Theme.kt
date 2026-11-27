@@ -1,15 +1,22 @@
 package ru.nto.guestmanagement.mobile.ui.theme
 
+import android.os.Build
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.nto.guestmanagement.mobile.R
-
 // Typography based on dimens.xml
 val AppTypography = androidx.compose.material3.Typography(
     displayLarge = TextStyle(
@@ -67,7 +74,9 @@ val AppTypography = androidx.compose.material3.Typography(
 fun GuestManagementTheme(
     content: @Composable () -> Unit
 ) {
-    val colorScheme = lightColorScheme(
+    val context = LocalContext.current
+    val darkTheme = isSystemInDarkTheme()
+    val lightFallback = lightColorScheme(
         primary = colorResource(R.color.primary),
         onPrimary = colorResource(R.color.on_primary),
         secondary = colorResource(R.color.secondary),
@@ -81,10 +90,26 @@ fun GuestManagementTheme(
         error = colorResource(R.color.error),
         onError = colorResource(R.color.on_error)
     )
+    val darkFallback = darkColorScheme()
+    val colorScheme = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme -> dynamicDarkColorScheme(context)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
+        darkTheme -> darkFallback
+        else -> lightFallback
+    }
+
+    val expressiveShapes = Shapes(
+        extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+        small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        large = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(36.dp),
+    )
 
     MaterialTheme(
         colorScheme = colorScheme,
         typography = AppTypography,
+        shapes = expressiveShapes,
         content = content
     )
 }

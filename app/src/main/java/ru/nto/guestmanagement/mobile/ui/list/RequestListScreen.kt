@@ -5,11 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,12 +15,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.launch
 import ru.nto.guestmanagement.mobile.data.ApiResult
 import ru.nto.guestmanagement.mobile.data.RequestStatus
 import ru.nto.guestmanagement.mobile.data.RequestSummary
 import ru.nto.guestmanagement.mobile.data.RequestsApi
 import ru.nto.guestmanagement.mobile.di.AppContainer
+import ru.nto.guestmanagement.mobile.ui.TestIds
 import ru.nto.guestmanagement.mobile.ui.refresh.RefreshGate
 import ru.nto.guestmanagement.mobile.ui.refresh.ResumeEffect
 import java.time.LocalDateTime
@@ -101,32 +100,44 @@ fun RequestListScreen(
         loadList(cancelPrevious = false)
     }
 
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Заявки") }, actions = {
-            IconButton(onClick = { loadList(cancelPrevious = false) }) {
-                Icon(
-                    imageVector = Icons.Default.Refresh, contentDescription = "Обновить"
-                )
-            }
-            IconButton(onClick = {
-                refreshGate.cancel()
-                scope.launch {
-                    container.session.clear()
-                    onLogout()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Заявки", maxLines = 1) },
+                actions = {
+                    IconButton(
+                        onClick = { loadList(cancelPrevious = false) },
+                        modifier = Modifier
+                            .testTag(TestIds.REQUESTS_REFRESH)
+                            .size(40.dp),
+                    ) {
+                        Text("↻")
+                    }
+                    TextButton(
+                        onClick = {
+                            refreshGate.cancel()
+                            scope.launch {
+                                container.session.clear()
+                                onLogout()
+                            }
+                        },
+                        modifier = Modifier.testTag(TestIds.REQUESTS_LOGOUT),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                    ) {
+                        Text("Выйти", maxLines = 1)
+                    }
                 }
-            }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Выйти"
-                )
-            }
-        })
-    }, floatingActionButton = {
-        FloatingActionButton(onClick = onAddRequest) {
-            Icon(
-                imageVector = Icons.Default.Add, contentDescription = "Новая заявка"
             )
-        }
-    }) { innerPadding ->
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = onAddRequest,
+                modifier = Modifier.testTag(TestIds.REQUESTS_ADD),
+            ) {
+                Text("+")
+            }
+        },
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -141,12 +152,23 @@ fun RequestListScreen(
                 FilterChip(
                     selected = selectedFilter == null,
                     onClick = { selectedFilter = null },
-                    label = { Text("Все") })
+                    label = { Text("Все") },
+                    modifier = Modifier.testTag(TestIds.REQUESTS_FILTER_ALL),
+                )
                 RequestStatus.entries.forEach { status ->
                     FilterChip(
                         selected = selectedFilter == status,
                         onClick = { selectedFilter = status },
-                        label = { Text(stringResource(status.label)) })
+                        label = { Text(stringResource(status.label)) },
+                        modifier = Modifier.testTag(
+                            when (status) {
+                                RequestStatus.PENDING -> TestIds.REQUESTS_FILTER_PENDING
+                                RequestStatus.APPROVED -> TestIds.REQUESTS_FILTER_APPROVED
+                                RequestStatus.REJECTED -> TestIds.REQUESTS_FILTER_REJECTED
+                                RequestStatus.CANCELLED -> TestIds.REQUESTS_FILTER_CANCELLED
+                            }
+                        ),
+                    )
                 }
             }
 
@@ -203,9 +225,10 @@ fun RequestListScreen(
                         if (list.isEmpty()) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.testTag(TestIds.REQUESTS_EMPTY)
                             ) {
-                                Text("Нет заявок")
+                                Text("Заявок нет")
                                 Button(onClick = onAddRequest) {
                                     Text("Создать заявку")
                                 }
@@ -216,9 +239,12 @@ fun RequestListScreen(
                                     start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp
                                 ), verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(list, key = { it.id }) { request ->
+                                itemsIndexed(list, key = { _, request -> request.id }) { index, request ->
                                     RequestCard(
-                                        request = request, onClick = { onOpenDetails(request.id) })
+                                        request = request,
+                                        index = index,
+                                        onClick = { onOpenDetails(request.id) }
+                                    )
                                 }
                             }
                         }
@@ -236,11 +262,14 @@ private fun parseIso(s: String): LocalDateTime = LocalDateTime.parse(s.removeSuf
 
 @Composable
 fun RequestCard(
-    request: RequestSummary, onClick: (RequestSummary) -> Unit
+    request: RequestSummary,
+    index: Int,
+    onClick: (RequestSummary) -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag(TestIds.requestsPos(index))
             .clickable(onClick = { onClick(request) }),
     ) {
         Row(
@@ -249,26 +278,31 @@ fun RequestCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = request.fullName, style = MaterialTheme.typography.bodyMedium
+                    text = request.fullName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag(TestIds.REQUEST_NAME),
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(request.status.label),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colorResource(request.status.color)
+                    color = colorResource(request.status.color),
+                    modifier = Modifier.testTag(TestIds.REQUEST_STATUS),
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = parseIso(request.validFrom).format(dateFormatter),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(TestIds.REQUEST_DATE),
                 )
                 Text(
-                    text = "${parseIso(request.validFrom).format(timeFormatter)} - ${
-                        parseIso(request.validTo).format(
-                            timeFormatter
-                        )
-                    }", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "${parseIso(request.validFrom).format(timeFormatter)}–${
+                        parseIso(request.validTo).format(timeFormatter)
+                    }",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(TestIds.REQUEST_TIME),
                 )
             }
         }

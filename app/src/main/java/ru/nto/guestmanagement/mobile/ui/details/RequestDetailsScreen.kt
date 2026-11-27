@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,8 @@ fun RequestDetailsScreen(
 
     var details by remember { mutableStateOf<RequestDetails?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var cancelError by remember { mutableStateOf<String?>(null) }
 
     var showCancelDialog by remember { mutableStateOf(false) }
     var isCancelling by remember { mutableStateOf(false) }
@@ -83,13 +86,12 @@ fun RequestDetailsScreen(
             when (val result = requestsApi.get(code, requestId)) {
                 is ApiResult.Success -> {
                     details = result.value
+                    loadError = null
                 }
-
-                is ApiResult.Unauthorized -> {
-                    onSessionExpired()
-                }
-
-                else -> Unit
+                is ApiResult.Unauthorized -> onSessionExpired()
+                ApiResult.Network -> if (details == null) loadError = "Нет связи"
+                ApiResult.NotFound -> loadError = "Заявка не найдена"
+                else -> loadError = "Не удалось загрузить заявку"
             }
             isLoading = false
         }

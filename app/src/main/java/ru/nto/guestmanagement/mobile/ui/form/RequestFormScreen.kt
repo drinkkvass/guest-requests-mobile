@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import ru.nto.guestmanagement.mobile.data.ApiResult
 import ru.nto.guestmanagement.mobile.data.CreateRequestBody
+import ru.nto.guestmanagement.mobile.ui.TestIds
 import ru.nto.guestmanagement.mobile.data.RequestsApi
 import ru.nto.guestmanagement.mobile.di.AppContainer
 import java.time.Instant
@@ -46,6 +47,7 @@ fun RequestFormScreen(
 
     var hasAttemptedSubmit by rememberSaveable { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
+    var submissionResult by remember { mutableStateOf<String?>(null) }
 
     val dateFormatter = remember {
         DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT)
@@ -125,6 +127,24 @@ fun RequestFormScreen(
     val displayedStartError = if (hasAttemptedSubmit) validation.startError else null
     val displayedEndError = if (hasAttemptedSubmit) validation.endError else null
 
+    if (submissionResult != null) {
+        AlertDialog(
+            onDismissRequest = { submissionResult = null },
+            title = { Text("Результат отправки") },
+            text = {
+                Text(
+                    submissionResult.orEmpty(),
+                    modifier = Modifier.testTag(TestIds.FORM_ERROR_COMMON),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { submissionResult = null }) {
+                    Text("Понятно")
+                }
+            },
+        )
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxSize()
@@ -149,7 +169,7 @@ fun RequestFormScreen(
                 supportingText = displayedFullNameError?.let { msg -> { Text(msg) } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag(TestIds.FORM_FULL_NAME)
             )
 
             OutlinedTextField(
@@ -160,7 +180,7 @@ fun RequestFormScreen(
                 supportingText = displayedPhoneError?.let { msg -> { Text(msg) } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag(TestIds.FORM_PHONE)
             )
 
             OutlinedTextField(
@@ -171,7 +191,7 @@ fun RequestFormScreen(
                 supportingText = displayedOrgError?.let { msg -> { Text(msg) } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag(TestIds.FORM_ORGANIZATION)
             )
 
             OutlinedTextField(
@@ -183,7 +203,7 @@ fun RequestFormScreen(
                 minLines = 2,
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag(TestIds.FORM_PURPOSE)
             )
 
             OutlinedTextField(
@@ -207,7 +227,7 @@ fun RequestFormScreen(
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag(TestIds.FORM_DATE)
             )
 
             Row(
@@ -234,7 +254,7 @@ fun RequestFormScreen(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).testTag(TestIds.FORM_TIME_FROM)
                 )
 
                 OutlinedTextField(
@@ -258,7 +278,7 @@ fun RequestFormScreen(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).testTag(TestIds.FORM_TIME_TO)
                 )
             }
 
@@ -278,7 +298,9 @@ fun RequestFormScreen(
                 modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
-                    onClick = onBack, enabled = !isSubmitting, modifier = Modifier.weight(1f)
+                    onClick = onBack,
+                    enabled = !isSubmitting,
+                    modifier = Modifier.weight(1f).testTag(TestIds.FORM_BACK),
                 ) {
                     Text("Назад")
                 }
@@ -311,16 +333,29 @@ fun RequestFormScreen(
                                             validTo = validToStr
                                         )
                                     )
-                                    println(result)
-                                    if (result is ApiResult.Success) {
-                                        onCreated()
+                                    when (result) {
+                                        is ApiResult.Success -> onCreated()
+                                        ApiResult.Unauthorized -> {
+                                            submissionResult = "Сессия завершена"
+                                            onSessionExpired()
+                                        }
+                                        is ApiResult.Conflict -> submissionResult =
+                                            if (result.message == "Duplicate request") "На это время уже есть заявка для указанного телефона"
+                                            else result.message ?: "Заявку не удалось отправить"
+                                        is ApiResult.FieldErrors -> submissionResult =
+                                            result.errors.entries.joinToString("\n") { (field, message) -> "$field: $message" }
+                                        is ApiResult.Failure -> submissionResult = result.message ?: "Заявку не удалось отправить"
+                                        ApiResult.Network -> submissionResult = "Нет связи с сервером. Проверьте подключение и повторите попытку."
+                                        ApiResult.NotFound -> submissionResult = "Заявка или сотрудник не найдены"
                                     }
                                 } finally {
                                     isSubmitting = false
                                 }
                             }
                         }
-                    }, enabled = !isSubmitting, modifier = Modifier.weight(1f)
+                    },
+                    enabled = !isSubmitting,
+                    modifier = Modifier.weight(1f).testTag(TestIds.FORM_SUBMIT),
                 ) {
                     Text("Отправить")
                 }
